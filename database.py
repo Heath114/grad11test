@@ -2,12 +2,12 @@ import sqlite3
 import os
 from werkzeug.security import generate_password_hash
 
-# sqlite database file path
+# database file path
 DATABASE = os.path.join(os.path.dirname(__file__), 'instance', 'cafeteria.db')
 
 
 def get_db():
-    # open db connection with row dicts and foreign keys enabled
+    # open database connection
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -15,7 +15,7 @@ def get_db():
 
 
 def init_db():
-    # create core tables and seed base data
+    # create tables and seed data
     conn = get_db()
     c = conn.cursor()
 
@@ -153,7 +153,7 @@ def init_db():
     ''')
 
     conn.commit()
-    # seed demo records for first run
+    # seed demo data
     _seed_admins(c)
     _seed_demo_user(c)
     _seed_cafeterias(c)
@@ -163,7 +163,7 @@ def init_db():
 
 
 def _seed_admins(c):
-    # create default admin users if missing
+    # seed default admins
     admins = [
         ('admin1', 'admin1', '1'),
         ('admin2', 'admin2', '2'),
@@ -183,7 +183,7 @@ def _seed_admins(c):
             )
 
 def _seed_demo_user(c):
-    # add a demo user for testing logins
+    # seed demo user
     c.execute('SELECT id FROM users WHERE phone = ?', ('user1',))
     if not c.fetchone():
         c.execute(
@@ -193,7 +193,7 @@ def _seed_demo_user(c):
 
 
 def _seed_cafeterias(c):
-    # add base cafeteria metadata if missing
+    # seed cafeterias
     cafeterias = [
         ('1', 'Engineering Cafeteria 1',
          'Authentic Jordanian meals perfect for long study sessions.',
@@ -246,6 +246,6 @@ def _seed_cafeterias(c):
 
 
 if __name__ == '__main__':
-    # allow manual init from cli
+    # init from cli
     init_db()
     

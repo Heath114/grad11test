@@ -3,12 +3,12 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from database import get_db
 import re
 
-# auth route group
+# auth routes
 auth_bp = Blueprint('auth', __name__)
 
 
 def validate_password(password):
-    # basic password rules for new accounts
+    # password rules
     if not password or len(password) < 8:
         return False, "Password must be at least 8 characters"
     if len(password) > 20:
@@ -25,7 +25,7 @@ def validate_password(password):
 
 
 @auth_bp.route('/register', methods=['POST'])
-# user signup endpoint
+# user register route
 def register():
     data = request.get_json()
     name         = (data.get('name') or '').strip()
@@ -59,7 +59,7 @@ def register():
 
 
 @auth_bp.route('/register-admin', methods=['POST'])
-# admin signup endpoint tied to a cafeteria
+# admin register route
 def register_admin():
     data        = request.get_json()
     username    = (data.get('username') or '').strip()
@@ -95,7 +95,7 @@ def register_admin():
 
 
 @auth_bp.route('/login', methods=['POST'])
-# unified login for admins and users
+# login route
 def login():
     data     = request.get_json()
     username = (data.get('username') or '').strip()
@@ -106,7 +106,7 @@ def login():
 
     db = get_db()
 
-    # check admins first
+    # check admin login
     admin = db.execute(
         'SELECT * FROM admins WHERE username = ?', (username,)
     ).fetchone()
@@ -131,7 +131,7 @@ def login():
             'username':      admin['username']
         })
 
-    # check regular users
+    # check user login
     user = db.execute(
         'SELECT * FROM users WHERE phone = ?', (username,)
     ).fetchone()
@@ -157,14 +157,14 @@ def login():
 
 
 @auth_bp.route('/logout', methods=['POST'])
-# clear session for any logged-in user
+# logout route
 def logout():
     session.clear()
     return jsonify({'success': True, 'message': 'Logged out'})
 
 
 @auth_bp.route('/me', methods=['GET'])
-# lightweight session check for the frontend
+# session check route
 def me():
     if 'user_type' not in session:
         return jsonify({'authenticated': False}), 401

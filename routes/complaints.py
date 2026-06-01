@@ -1,11 +1,11 @@
 from flask import Blueprint, request, jsonify, session
 from database import get_db
 
-# complaints route group
+# complaints routes
 complaints_bp = Blueprint('complaints', __name__)
 
 @complaints_bp.route('/', methods=['POST'])
-# submit complaint or recommendation
+# submit complaint
 def submit_complaint():
     data         = request.get_json()
     cafeteria_id = data.get('cafeteriaId')
@@ -35,7 +35,7 @@ def submit_complaint():
 
 
 @complaints_bp.route('/dev', methods=['GET'])
-# developer-only: list all complaints as a mock email inbox
+# list complaints (dev)
 def list_all_complaints_for_dev():
     db   = get_db()
     rows = db.execute('''

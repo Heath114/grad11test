@@ -2,12 +2,12 @@ from flask import Blueprint, request, jsonify, session
 from database import get_db
 from datetime import datetime, timezone
 
-# orders route group
+# orders routes
 orders_bp = Blueprint('orders', __name__)
 
 
 def compute_status(created_at_str, order_type, current_status):
-    # derive status based on time elapsed since creation
+    # compute status from time
     if current_status in ('completed', 'out_for_delivery'):
         return current_status
 
@@ -39,7 +39,7 @@ def compute_status(created_at_str, order_type, current_status):
 
 
 def format_order(order, db):
-    # expand order rows into api-friendly dicts
+    # build order response
     items = db.execute(
         'SELECT * FROM order_items WHERE order_id = ?', (order['id'],)
     ).fetchall()
@@ -81,7 +81,7 @@ def format_order(order, db):
 
 
 @orders_bp.route('/', methods=['POST'])
-# place a new order for the current user
+# create order
 def place_order():
     if 'user_id' not in session or session.get('user_type') != 'user':
         return jsonify({'success': False, 'message': 'Login required'}), 401
@@ -130,7 +130,7 @@ def place_order():
 
 
 @orders_bp.route('/<int:order_id>', methods=['GET'])
-# fetch a single order by id
+# get order
 def get_order(order_id):
     db    = get_db()
     order = db.execute('SELECT * FROM orders WHERE id = ?', (order_id,)).fetchone()
@@ -143,7 +143,7 @@ def get_order(order_id):
 
 
 @orders_bp.route('/<int:order_id>/status', methods=['GET'])
-# fetch status only for live updates
+# get order status
 def get_order_status(order_id):
     db    = get_db()
     order = db.execute('SELECT * FROM orders WHERE id = ?', (order_id,)).fetchone()
@@ -156,7 +156,7 @@ def get_order_status(order_id):
 
 
 @orders_bp.route('/user', methods=['GET'])
-# list orders for the logged-in user
+# list user orders
 def get_user_orders():
     if 'user_id' not in session or session.get('user_type') != 'user':
         return jsonify({'error': 'Login required'}), 401
@@ -172,7 +172,7 @@ def get_user_orders():
 
 
 @orders_bp.route('/cafeteria/<cafeteria_id>', methods=['GET'])
-# list orders for a cafeteria admin dashboard
+# list cafeteria orders
 def get_cafeteria_orders(cafeteria_id):
     if session.get('user_type') != 'admin':
         return jsonify({'error': 'Admin access required'}), 403
@@ -181,7 +181,7 @@ def get_cafeteria_orders(cafeteria_id):
 
     db = get_db()
 
-    # join with users to get name + phone
+    # join user info
     orders = db.execute('''
         SELECT o.*, u.name, u.last_name, u.phone
         FROM orders o
@@ -202,7 +202,7 @@ def get_cafeteria_orders(cafeteria_id):
 
 
 @orders_bp.route('/cafeteria/<cafeteria_id>/clear', methods=['DELETE'])
-# clear all orders for a cafeteria (admin only)
+# clear cafeteria orders
 def clear_cafeteria_orders(cafeteria_id):
     if session.get('user_type') != 'admin':
         return jsonify({'error': 'Admin access required'}), 403
@@ -229,7 +229,7 @@ def clear_cafeteria_orders(cafeteria_id):
     return jsonify({'success': True})
 
 @orders_bp.route('/<int:order_id>/complete', methods=['POST'])
-# allow users to mark their order complete
+# complete order
 def complete_order(order_id):
     if 'user_id' not in session:
         return jsonify({'error': 'Login required'}), 401
@@ -247,7 +247,7 @@ def complete_order(order_id):
 
 
 @orders_bp.route('/<int:order_id>/pickup', methods=['POST'])
-# admin marks order as out for delivery
+# mark out for delivery
 def pickup_order(order_id):
     if session.get('user_type') != 'admin':
         return jsonify({'error': 'Admin access required'}), 403
@@ -265,7 +265,7 @@ def pickup_order(order_id):
 
 
 @orders_bp.route('/<int:order_id>/deliver', methods=['POST'])
-# admin marks order as delivered
+# mark delivered
 def deliver_order(order_id):
     if session.get('user_type') != 'admin':
         return jsonify({'error': 'Admin access required'}), 403

@@ -15,7 +15,7 @@ app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-change-in-production')
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# allow frontend origin
+# cors config
 CORS(
     app,
     supports_credentials=True,
@@ -34,37 +34,37 @@ CORS(
     }
 )
 
-# register api blueprints
+# register routes
 app.register_blueprint(auth_bp, url_prefix='/auth')
 app.register_blueprint(cafeterias_bp, url_prefix='/cafeterias')
 app.register_blueprint(orders_bp, url_prefix='/orders')
 app.register_blueprint(ratings_bp, url_prefix='/ratings')
 app.register_blueprint(complaints_bp, url_prefix='/complaints')
 
-# ensure db exists when running under gunicorn (not just python app.py)
+# initialize database
 init_db()
 
 @app.route('/')
-# serve the main landing page
+# index route
 def index():
     return send_from_directory(BASE_DIR, 'index.html')
 
 @app.route('/health')
-# quick health check for uptime monitors
+# health check route
 def health():
     return {'status': 'healthy'}
 
 @app.route('/photos/<path:filename>')
-# serve cafeteria photos from the photos folder
+# photos route
 def serve_photos(filename):
     return send_from_directory('photos', filename)
 
 @app.route('/<path:filename>')
-# serve other frontend assets by filename
+# static file route
 def serve_frontend_files(filename):
     return send_from_directory(BASE_DIR, filename)
 
 if __name__ == '__main__':
-    # local dev run
+    # dev server
     port = int(os.environ.get('PORT', 5001))
     app.run(debug=True, host='0.0.0.0', port=port)
