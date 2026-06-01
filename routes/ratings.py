@@ -1,10 +1,12 @@
 from flask import Blueprint, request, jsonify, session
 from database import get_db
 
+# ratings route group
 ratings_bp = Blueprint('ratings', __name__)
 
 
 @ratings_bp.route('/<cafeteria_id>', methods=['GET'])
+# get recent ratings and a summary for a cafeteria
 def get_ratings(cafeteria_id):
     db = get_db()
     rows = db.execute('''
@@ -35,6 +37,7 @@ def get_ratings(cafeteria_id):
 
 
 @ratings_bp.route('/', methods=['POST'])
+# submit or update a rating for a cafeteria
 def submit_rating():
     if session.get('user_type') != 'user':
         return jsonify({'success': False, 'message': 'Login required'}), 401
@@ -52,7 +55,7 @@ def submit_rating():
 
     db = get_db()
 
-    # Upsert — one rating per user per cafeteria
+    # upsert - one rating per user per cafeteria
     existing = db.execute(
         'SELECT id FROM ratings WHERE user_id = ? AND cafeteria_id = ?',
         (session['user_id'], cafeteria_id)

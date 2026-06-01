@@ -1,18 +1,21 @@
 """
-Run this once to seed all menu items and add-ons into the database.
-Usage: python3 seed_menu.py
+run this once to seed all menu items and add-ons into the database.
+usage: python3 seed_menu.py
 """
 import sqlite3
 import os
 
+# sqlite database file path
 DATABASE = os.path.join(os.path.dirname(__file__), 'instance', 'cafeteria.db')
 
 def get_db():
+    # open db connection with row dicts and foreign keys enabled
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
+# menu catalog keyed by cafeteria id
 menu_data = {
     "1": {
         "menu": [
@@ -392,17 +395,18 @@ menu_data = {
 
 
 def seed():
+    # load menu items and add-ons into the database
     db = get_db()
     c  = db.cursor()
 
-    # Clear existing menu data to avoid duplicates
+    # clear existing menu data to avoid duplicates
     c.execute('DELETE FROM menu_item_addons')
     c.execute('DELETE FROM menu_items')
 
     total_items = 0
 
     for cafeteria_id, data in menu_data.items():
-        # Regular menu items
+        # regular menu items
         for section in data.get('menu', []):
             category = section['category']
             for item in section['items']:
@@ -421,7 +425,7 @@ def seed():
 
                 total_items += 1
 
-        # Takeout items
+        # takeout items
         for item in data.get('takeout', []):
             item_id = c.execute('''
                 INSERT INTO menu_items
@@ -444,5 +448,6 @@ def seed():
 
 
 if __name__ == '__main__':
+    # allow manual seeding from cli
     seed()
     

@@ -2,10 +2,12 @@ import sqlite3
 import os
 from werkzeug.security import generate_password_hash
 
+# sqlite database file path
 DATABASE = os.path.join(os.path.dirname(__file__), 'instance', 'cafeteria.db')
 
 
 def get_db():
+    # open db connection with row dicts and foreign keys enabled
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -13,10 +15,11 @@ def get_db():
 
 
 def init_db():
+    # create core tables and seed base data
     conn = get_db()
     c = conn.cursor()
 
-    # ── Users 
+    # users
     c.execute('''
         CREATE TABLE IF NOT EXISTS users (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,7 +31,7 @@ def init_db():
         )
     ''')
 
-    # ── Admins 
+    # admins
     c.execute('''
         CREATE TABLE IF NOT EXISTS admins (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -38,7 +41,7 @@ def init_db():
         )
     ''')
 
-    # ── Cafeterias 
+    # cafeterias
     c.execute('''
         CREATE TABLE IF NOT EXISTS cafeterias (
             id          TEXT    PRIMARY KEY,
@@ -51,7 +54,7 @@ def init_db():
         )
     ''')
 
-    # ── Menu Items 
+    # menu items
     c.execute('''
         CREATE TABLE IF NOT EXISTS menu_items (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,7 +70,7 @@ def init_db():
         )
     ''')
 
-    # ── Menu Item Add-ons 
+    # menu item add-ons
     c.execute('''
         CREATE TABLE IF NOT EXISTS menu_item_addons (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -78,7 +81,7 @@ def init_db():
         )
     ''')
 
-    # ── Orders 
+    # orders
     c.execute('''
         CREATE TABLE IF NOT EXISTS orders (
             id                INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -94,7 +97,7 @@ def init_db():
         )
     ''')
 
-    # ── Order Items 
+    # order items
     c.execute('''
         CREATE TABLE IF NOT EXISTS order_items (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -107,7 +110,7 @@ def init_db():
         )
     ''')
 
-    # ── Order Item Add-ons 
+    # order item add-ons
     c.execute('''
         CREATE TABLE IF NOT EXISTS order_item_addons (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,7 +121,7 @@ def init_db():
         )
     ''')
 
-    # ── Ratings 
+    # ratings
     c.execute('''
         CREATE TABLE IF NOT EXISTS ratings (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -133,7 +136,7 @@ def init_db():
         )
     ''')
 
-    # ── Complaints 
+    # complaints
     c.execute('''
         CREATE TABLE IF NOT EXISTS complaints (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -150,6 +153,7 @@ def init_db():
     ''')
 
     conn.commit()
+    # seed demo records for first run
     _seed_admins(c)
     _seed_demo_user(c)
     _seed_cafeterias(c)
@@ -159,6 +163,7 @@ def init_db():
 
 
 def _seed_admins(c):
+    # create default admin users if missing
     admins = [
         ('admin1', 'admin1', '1'),
         ('admin2', 'admin2', '2'),
@@ -178,6 +183,7 @@ def _seed_admins(c):
             )
 
 def _seed_demo_user(c):
+    # add a demo user for testing logins
     c.execute('SELECT id FROM users WHERE phone = ?', ('user1',))
     if not c.fetchone():
         c.execute(
@@ -187,6 +193,7 @@ def _seed_demo_user(c):
 
 
 def _seed_cafeterias(c):
+    # add base cafeteria metadata if missing
     cafeterias = [
         ('1', 'Engineering Cafeteria 1',
          'Authentic Jordanian meals perfect for long study sessions.',
@@ -239,5 +246,6 @@ def _seed_cafeterias(c):
 
 
 if __name__ == '__main__':
+    # allow manual init from cli
     init_db()
     

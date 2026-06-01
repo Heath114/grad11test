@@ -1,10 +1,12 @@
 from flask import Blueprint, jsonify
 from database import get_db
 
+# cafeteria route group
 cafeterias_bp = Blueprint('cafeterias', __name__)
 
 
 def build_cafeteria(row, db, include_menu=False):
+    # shape cafeteria data and optionally attach menu items
     caf = {
         'id':          row['id'],
         'name':        row['name'],
@@ -15,7 +17,7 @@ def build_cafeteria(row, db, include_menu=False):
         'image':       row['image'],
     }
 
-    # Average rating
+    # average rating
     rating_row = db.execute('''
         SELECT ROUND(AVG(score), 1) as avg, COUNT(*) as total
         FROM ratings WHERE cafeteria_id = ?
@@ -26,7 +28,7 @@ def build_cafeteria(row, db, include_menu=False):
     if not include_menu:
         return caf
 
-    # Build menu
+    # build menu
     items = db.execute('''
         SELECT * FROM menu_items WHERE cafeteria_id = ? ORDER BY is_takeout, category, id
     ''', (row['id'],)).fetchall()
@@ -64,6 +66,7 @@ def build_cafeteria(row, db, include_menu=False):
 
 
 @cafeterias_bp.route('/', methods=['GET'])
+# list cafeterias with basic metadata
 def list_cafeterias():
     db   = get_db()
     rows = db.execute('SELECT * FROM cafeterias ORDER BY id').fetchall()
@@ -73,6 +76,7 @@ def list_cafeterias():
 
 
 @cafeterias_bp.route('/<cafeteria_id>', methods=['GET'])
+# get a single cafeteria with full menu
 def get_cafeteria(cafeteria_id):
     db  = get_db()
     row = db.execute('SELECT * FROM cafeterias WHERE id = ?', (cafeteria_id,)).fetchone()
