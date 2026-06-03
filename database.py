@@ -1,25 +1,37 @@
 import sqlite3
 import os
+from flask import g
 from werkzeug.security import generate_password_hash
 
-# database file path
+# path to the sqlite database file
 DATABASE = os.path.join(os.path.dirname(__file__), 'instance', 'cafeteria.db')
 
 
 def get_db():
-    # open database connection
-    conn = sqlite3.connect(DATABASE)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    # reuse existing connection stored on g, or open a new one
+    if 'db' not in g:
+        conn = sqlite3.connect(DATABASE)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        g.db = conn
+    return g.db
+
+
+def close_db(e=None):
+    # called automatically at end of each request
+    db = g.pop('db', None)
+    if db is not None:
+        db.close()
 
 
 def init_db():
-    # create tables and seed data
-    conn = get_db()
+    # create all tables and seed starter data on server startup
+    conn = sqlite3.connect(DATABASE)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     c = conn.cursor()
 
-    # users
+    # users table
     c.execute('''
         CREATE TABLE IF NOT EXISTS users (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -30,8 +42,7 @@ def init_db():
             created_at  TEXT    DEFAULT (datetime('now'))
         )
     ''')
-
-    # admins
+    # admins table
     c.execute('''
         CREATE TABLE IF NOT EXISTS admins (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,12 +51,11 @@ def init_db():
             cafeteria_id  TEXT    NOT NULL
         )
     ''')
-
-    # cafeterias
+    # cafeterias table
     c.execute('''
         CREATE TABLE IF NOT EXISTS cafeterias (
-            id          TEXT    PRIMARY KEY,
-            name        TEXT    NOT NULL,
+            id          TEXT PRIMARY KEY,
+            name        TEXT NOT NULL,
             description TEXT,
             location    TEXT,
             hours       TEXT,
@@ -53,8 +63,7 @@ def init_db():
             image       TEXT
         )
     ''')
-
-    # menu items
+    # menu items table
     c.execute('''
         CREATE TABLE IF NOT EXISTS menu_items (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,8 +78,7 @@ def init_db():
             FOREIGN KEY (cafeteria_id) REFERENCES cafeterias(id)
         )
     ''')
-
-    # menu item add-ons
+    # menu item add-ons table
     c.execute('''
         CREATE TABLE IF NOT EXISTS menu_item_addons (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,8 +88,7 @@ def init_db():
             FOREIGN KEY (menu_item_id) REFERENCES menu_items(id)
         )
     ''')
-
-    # orders
+    # orders table
     c.execute('''
         CREATE TABLE IF NOT EXISTS orders (
             id                INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,8 +103,7 @@ def init_db():
             FOREIGN KEY (cafeteria_id) REFERENCES cafeterias(id)
         )
     ''')
-
-    # order items
+    # order items table
     c.execute('''
         CREATE TABLE IF NOT EXISTS order_items (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -109,8 +115,7 @@ def init_db():
             FOREIGN KEY (order_id) REFERENCES orders(id)
         )
     ''')
-
-    # order item add-ons
+    # order item add-ons table
     c.execute('''
         CREATE TABLE IF NOT EXISTS order_item_addons (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -120,8 +125,7 @@ def init_db():
             FOREIGN KEY (order_item_id) REFERENCES order_items(id)
         )
     ''')
-
-    # ratings
+    # ratings table
     c.execute('''
         CREATE TABLE IF NOT EXISTS ratings (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -135,25 +139,24 @@ def init_db():
             FOREIGN KEY (cafeteria_id) REFERENCES cafeterias(id)
         )
     ''')
-
-    # complaints
+    # complaints table
     c.execute('''
         CREATE TABLE IF NOT EXISTS complaints (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id       INTEGER,
             cafeteria_id  TEXT,
-            subject       TEXT    NOT NULL,
-            message       TEXT    NOT NULL,
-            email         TEXT    NOT NULL,
-            type          TEXT    NOT NULL DEFAULT 'complaint',
-            created_at    TEXT    DEFAULT (datetime('now')),
+            subject       TEXT NOT NULL,
+            message       TEXT NOT NULL,
+            email         TEXT NOT NULL,
+            type          TEXT NOT NULL DEFAULT 'complaint',
+            created_at    TEXT DEFAULT (datetime('now')),
             FOREIGN KEY (user_id)      REFERENCES users(id),
             FOREIGN KEY (cafeteria_id) REFERENCES cafeterias(id)
         )
     ''')
 
     conn.commit()
-    # seed demo data
+    # run seed functions
     _seed_admins(c)
     _seed_demo_user(c)
     _seed_cafeterias(c)
@@ -163,29 +166,19 @@ def init_db():
 
 
 def _seed_admins(c):
-    # seed default admins
-    admins = [
-        ('admin1', 'admin1', '1'),
-        ('admin2', 'admin2', '2'),
-        ('admin3', 'admin3', '3'),
-        ('admin4', 'admin4', '4'),
-        ('admin5', 'admin5', '5'),
-        ('admin6', 'admin6', '6'),
-        ('admin7', 'admin7', '7'),
-        ('admin8', 'admin8', '8'),
-    ]
-    for username, password, cafeteria_id in admins:
-        c.execute('SELECT id FROM admins WHERE username = ?', (username,))
-        if not c.fetchone():
+    # admin1–admin8, one per cafeteria
+    for i in range(1, 9):
+        username = f'admin{i}'
+        if not c.execute('SELECT id FROM admins WHERE username = ?', (username,)).fetchone():
             c.execute(
                 'INSERT INTO admins (username, password, cafeteria_id) VALUES (?, ?, ?)',
-                (username, generate_password_hash(password), cafeteria_id)
+                (username, generate_password_hash(username), str(i))
             )
 
+
 def _seed_demo_user(c):
-    # seed demo user
-    c.execute('SELECT id FROM users WHERE phone = ?', ('user1',))
-    if not c.fetchone():
+    # demo user for quick testing (phone: user1, password: user1)
+    if not c.execute('SELECT id FROM users WHERE phone = ?', ('user1',)).fetchone():
         c.execute(
             'INSERT INTO users (name, last_name, phone, password) VALUES (?, ?, ?, ?)',
             ('Demo', 'User', 'user1', generate_password_hash('user1'))
@@ -193,59 +186,24 @@ def _seed_demo_user(c):
 
 
 def _seed_cafeterias(c):
-    # seed cafeterias
+    # 8 university cafeterias with location and hours
     cafeterias = [
-        ('1', 'Engineering Cafeteria 1',
-         'Authentic Jordanian meals perfect for long study sessions.',
-         'Engineering Building Level 2', '7:30 AM - 5:00 PM',
-         'Peak hours 11:30 AM – 1:30 PM • Expect short queues during capstone rush.',
-         '/photos/engineering1/cover.jpg'),
-        ('2', 'Engineering Cafeteria 2',
-         'Fresh mezze and grilled specialties for engineers on the go.',
-         'Engineering Annex Ground Floor', '8:00 AM - 7:00 PM',
-         'Mobile pickup shelf resets every 20 minutes—collect orders promptly.',
-         '/photos/engineering2/cover.jpg'),
-        ('3', 'Medicine Cafeteria',
-         'Nutritious Jordanian meals planned for medical students.',
-         'Medical Sciences Pavilion', '6:30 AM - 4:30 PM',
-         'Wellness drinks counter closes at 3:00 PM.',
-         '/photos/medicine/cover.jpg'),
-        ('4', 'Business Cafeteria',
-         'Premium Jordanian cuisine for business students.',
-         'Business School Atrium', '8:00 AM - 6:00 PM',
-         'Group orders available with 30 minutes notice.',
-         '/photos/business/cover.jpg'),
-        ('5', 'Science Cafeteria',
-         'Traditional flavors to fuel your discoveries.',
-         'Science Complex Lower Level', '7:45 AM - 6:15 PM',
-         'Daily fresh juice specials - ask at counter.',
-         '/photos/science/cover.jpg'),
-        ('6', 'Arts Cafeteria',
-         'Creative mezze and traditional comfort food.',
-         'Fine Arts Center Courtyard', '9:00 AM - 8:00 PM',
-         'Daily featured pastry from the student baking collective after 3 PM.',
-         '/photos/arts/cover.jpg'),
-        ('7', 'Law Cafeteria',
-         'Hearty meals for long study sessions.',
-         'Law School Commons', '7:30 AM - 9:00 PM',
-         'Case study combo upgrades available after 6 PM.',
-         '/photos/law/cover.jpg'),
-        ('8', 'Central Library Cafe',
-         'Quiet-friendly snacks and traditional beverages.',
-         'Central Library Ground Floor', '7:00 AM - 11:00 PM',
-         'Fresh mint tea available all day.',
-         '/photos/library/cover.jpg'),
+        ('1', 'Engineering Cafeteria 1', 'Authentic Jordanian meals perfect for long study sessions.', 'Engineering Building Level 2', '7:30 AM - 5:00 PM', 'Peak hours 11:30 AM – 1:30 PM • Expect short queues during capstone rush.', '/photos/engineering1/cover.jpg'),
+        ('2', 'Engineering Cafeteria 2', 'Fresh mezze and grilled specialties for engineers on the go.', 'Engineering Annex Ground Floor', '8:00 AM - 7:00 PM', 'Mobile pickup shelf resets every 20 minutes—collect orders promptly.', '/photos/engineering2/cover.jpg'),
+        ('3', 'Medicine Cafeteria', 'Nutritious Jordanian meals planned for medical students.', 'Medical Sciences Pavilion', '6:30 AM - 4:30 PM', 'Wellness drinks counter closes at 3:00 PM.', '/photos/medicine/cover.jpg'),
+        ('4', 'Business Cafeteria', 'Premium Jordanian cuisine for business students.', 'Business School Atrium', '8:00 AM - 6:00 PM', 'Group orders available with 30 minutes notice.', '/photos/business/cover.jpg'),
+        ('5', 'Science Cafeteria', 'Traditional flavors to fuel your discoveries.', 'Science Complex Lower Level', '7:45 AM - 6:15 PM', 'Daily fresh juice specials - ask at counter.', '/photos/science/cover.jpg'),
+        ('6', 'Arts Cafeteria', 'Creative mezze and traditional comfort food.', 'Fine Arts Center Courtyard', '9:00 AM - 8:00 PM', 'Daily featured pastry from the student baking collective after 3 PM.', '/photos/arts/cover.jpg'),
+        ('7', 'Law Cafeteria', 'Hearty meals for long study sessions.', 'Law School Commons', '7:30 AM - 9:00 PM', 'Case study combo upgrades available after 6 PM.', '/photos/law/cover.jpg'),
+        ('8', 'Central Library Cafe', 'Quiet-friendly snacks and traditional beverages.', 'Central Library Ground Floor', '7:00 AM - 11:00 PM', 'Fresh mint tea available all day.', '/photos/library/cover.jpg'),
     ]
     for caf in cafeterias:
-        c.execute('SELECT id FROM cafeterias WHERE id = ?', (caf[0],))
-        if not c.fetchone():
-            c.execute('''
-                INSERT INTO cafeterias (id, name, description, location, hours, notice, image)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            ''', caf)
+        if not c.execute('SELECT id FROM cafeterias WHERE id = ?', (caf[0],)).fetchone():
+            c.execute(
+                'INSERT INTO cafeterias (id, name, description, location, hours, notice, image) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                caf
+            )
 
 
 if __name__ == '__main__':
-    # init from cli
     init_db()
-    
