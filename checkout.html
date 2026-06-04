@@ -103,7 +103,10 @@
             }
 
             const currentUser = await getCurrentUser();
-            document.getElementById('userName').textContent = `${currentUser.name} ${currentUser.lastName}`;
+            const firstName = currentUser?.name || sessionStorage.getItem('userName') || '';
+            const lastName = currentUser?.lastName || sessionStorage.getItem('userLastName') || '';
+            const displayName = `${firstName} ${lastName}`.trim() || 'Current User';
+            document.getElementById('userName').textContent = displayName;
             document.getElementById('cafeteriaName').textContent = cafeteriaInfo.name || 'Unknown Cafeteria';
 
             renderReceiptItems();
@@ -184,11 +187,6 @@
             const locationInput = document.getElementById('locationInput');
             const deliveryLocation = selectedOrderType === 'Delivery' ? locationInput.value.trim() : null;
 
-            const itemsWithOrderType = selectedItems.map(item => ({
-                ...item,
-                orderType: selectedOrderType
-            }));
-
             // Backend Order Payload
             const orderPayload = {
                 cafeteriaId: cafeteriaInfo.id,
@@ -207,7 +205,7 @@
             document.getElementById('payCash').disabled = true;
             document.getElementById('payCard').disabled = true;
 
-            const { ok, message } = await apiCall('/orders/', 'POST', orderPayload);
+            const { ok, data } = await apiCall('/orders/', 'POST', orderPayload);
 
             if (ok) {
                 sessionStorage.removeItem('selectedItems');
@@ -217,7 +215,7 @@
                     window.location.href = 'user-dashboard.html';
                 }, 2000);
             } else {
-                showFeedback(message || 'Failed to place order. Please try again.', 'error');
+                showFeedback(data?.message || 'Failed to place order. Please try again.', 'error');
                 document.getElementById('payCash').disabled = false;
                 document.getElementById('payCard').disabled = false;
             }

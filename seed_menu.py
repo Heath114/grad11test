@@ -1,15 +1,15 @@
 """
-run this once to seed all menu items and add-ons into the database.
+run this once to load all menu items and add-ons into the database.
 usage: python3 seed_menu.py
 """
 import sqlite3
 import os
 
-# database file path
+# where the database file lives
 DATABASE = os.path.join(os.path.dirname(__file__), 'instance', 'cafeteria.db')
 
 def get_db():
-    # open database connection
+    # open the database, return rows like dicts, keep relations working
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -395,11 +395,11 @@ menu_data = {
 
 
 def seed():
-    # seed menu data
+    # dump the menu and add-ons into the database
     db = get_db()
     c  = db.cursor()
 
-    # clear existing menu data
+    # wipe existing menu data to avoid doubles
     c.execute('DELETE FROM menu_item_addons')
     c.execute('DELETE FROM menu_items')
 
@@ -448,6 +448,6 @@ def seed():
 
 
 if __name__ == '__main__':
-    # seed from cli
+    # let me seed from the terminal
     seed()
     

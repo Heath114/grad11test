@@ -234,6 +234,18 @@ body {
     flex-wrap: wrap;
 }
 
+.driver-note {
+    border: 1px solid #f0c9c9;
+    border-radius: 999px;
+    background: #fff9f9;
+    color: #8a4b4b;
+    padding: 10px 18px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
 .ghost-btn,
 .primary-btn {
     border-radius: 999px;

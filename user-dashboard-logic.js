@@ -1,4 +1,6 @@
 async function initDashboard() {
+    fetchCafeterias();
+
     const isAuthed = await isAuthenticated();
     
     const logoutBtn = document.getElementById('logoutBtn');
@@ -17,6 +19,78 @@ async function initDashboard() {
 
     fetchOrders();
     setInterval(fetchOrders, 2000); // 2 seconds polling
+}
+
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[char]);
+}
+
+async function fetchCafeterias() {
+    const list = document.getElementById('cafeteriaList');
+    if (!list) return;
+
+    try {
+        const { ok, data } = await apiCall('/cafeterias/');
+        if (!ok || !Array.isArray(data)) {
+            list.innerHTML = '<div class="cafeteria-empty">Unable to load cafeterias right now.</div>';
+            return;
+        }
+
+        if (data.length === 0) {
+            list.innerHTML = '<div class="cafeteria-empty">No cafeterias available.</div>';
+            return;
+        }
+
+        list.innerHTML = data.map(CafeteriaCard).join('');
+    } catch (error) {
+        list.innerHTML = '<div class="cafeteria-empty">Unable to load cafeterias right now.</div>';
+    }
+}
+
+function CafeteriaCard(cafeteria) {
+    const rating = Number(cafeteria.rating || 0).toFixed(1);
+    const ratingCount = Number(cafeteria.rating_count || 0);
+    const ratingText = ratingCount > 0 ? `${rating}/5 (${ratingCount})` : 'No ratings';
+    const ratingMarkup = ratingCount > 0
+        ? `<span class="rating-star" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M12 2.7l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.7z"></path>
+                </svg>
+            </span>
+            <span>${escapeHtml(rating)}</span>
+            <span class="rating-scale">/5</span>
+            <span class="rating-count">(${ratingCount})</span>`
+        : '<span class="rating-count">No ratings</span>';
+    const image = getCafeteriaDashboardImage(cafeteria);
+
+    return `
+        <a href="cafeteria.html?id=${encodeURIComponent(cafeteria.id)}" class="cafeteria-card">
+            <img src="${escapeHtml(image)}" alt="${escapeHtml(cafeteria.name)}" class="cafeteria-image">
+            <div class="cafeteria-info">
+                <div class="cafeteria-name-row">
+                    <div class="cafeteria-name">${escapeHtml(cafeteria.name)}</div>
+                    <div class="cafeteria-rating" aria-label="${escapeHtml(ratingText)}">${ratingMarkup}</div>
+                </div>
+                <div class="cafeteria-description">${escapeHtml(cafeteria.description)}</div>
+            </div>
+            <div class="arrow">›</div>
+        </a>
+    `;
+}
+
+function getCafeteriaDashboardImage(cafeteria) {
+    const fallbackImages = {
+        '7': '/photos/law/fulmedames.jpg',
+        '8': '/photos/central%20library/coffee.jpeg'
+    };
+
+    return fallbackImages[cafeteria.id] || cafeteria.image || '';
 }
 
 let lastOrdersMarkup = '';
@@ -78,9 +152,9 @@ function getSteps(orderType, currentStatus) {
     }).join('');
 }
 
-function formatStatus(status) {
+function formatStatus(status, orderType = 'Pickup') {
     if (status === 'out_for_delivery') return 'Out for Delivery';
-    if (status === 'ready') return 'Ready for Pickup';
+    if (status === 'ready') return orderType === 'Delivery' ? 'Ready for Delivery' : 'Ready for Pickup';
     if (status === 'preparing') return 'Preparing';
     return 'Pending';
 }
@@ -101,7 +175,7 @@ function OrderCard(order) {
                     ${order.status === 'ready' || order.status === 'out_for_delivery' ? 
                         `<button onclick="collectOrder(${order.id})" class="collect-btn">Mark as ${isDelivery ? 'Received' : 'Collected'}</button>` 
                     : ''}
-                    <div class="tracker-badge ${order.status}">${formatStatus(order.status)}</div>
+                    <div class="tracker-badge ${order.status}">${formatStatus(order.status, order.orderType)}</div>
                 </div>
             </div>
             <div class="tracker-steps">

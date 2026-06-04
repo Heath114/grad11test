@@ -63,6 +63,19 @@
             return status.replace(/_/g, ' ');
         }
 
+        function renderDeliveryActions(order) {
+            if (order.status === 'ready') {
+                return '<button class="ghost-btn" data-action="pickup" data-id="' + order.id + '">Pick Up Order</button>';
+            }
+            if (order.status === 'out_for_delivery') {
+                return '<button class="primary-btn" data-action="deliver" data-id="' + order.id + '">Mark as Delivered</button>';
+            }
+            if (order.status === 'completed') {
+                return '<span class="driver-note">Delivery completed</span>';
+            }
+            return '<span class="driver-note">Waiting for cafeteria staff</span>';
+        }
+
         function renderOrders(orders) {
             const deliveryOrders = orders.filter(order => order.orderType === 'Delivery');
 
@@ -98,8 +111,7 @@
                         </div>
                     </div>
                     <div class="order-actions">
-                        <button class="ghost-btn" data-action="pickup" data-id="${order.id}">Pick Up Order</button>
-                        <button class="primary-btn" data-action="deliver" data-id="${order.id}">Mark as Delivered</button>
+                        ${renderDeliveryActions(order)}
                     </div>
                 </article>
             `).join('');
@@ -121,13 +133,12 @@
         }
 
         async function updateStatus(orderId, action) {
-            const endpoint = action === 'deliver'
-                ? `/orders/${orderId}/deliver`
-                : `/orders/${orderId}/pickup`;
-
-            const response = await apiCall(endpoint, 'POST');
+            const status = action === 'deliver' ? 'completed' : 'out_for_delivery';
+            const response = await apiCall(`/orders/${orderId}/status`, 'POST', { status });
             if (response.ok) {
                 fetchOrders();
+            } else {
+                alert(response.data?.error || 'Unable to update delivery status.');
             }
         }
 

@@ -75,7 +75,10 @@
                     </div>
                 </div>
 
-                <div class="browse-section" style="visibility: hidden; pointer-events: none; margin-top: 0; height: 86px;"></div>
+                <div class="browse-section admin-login-support">
+                    <span class="browse-copy">Need to review messages?</span>
+                    <a class="browse-link" href="developer-inbox.html">Support Inbox</a>
+                </div>
             </div>
 
             <div id="adminRegisterWrap" class="is-hidden">
@@ -118,7 +121,6 @@
                 <div class="browse-section">
                     <span class="browse-copy">Developer Tools:</span>
                     <a class="browse-link" href="delivery-dashboard.html">🚚 Delivery Dashboard</a>
-                    <a class="browse-link" href="developer-inbox.html">📭 View Support Inbox</a>
                 </div>
             </div>
         </div>
@@ -284,7 +286,7 @@
         });
 
         setAdminToolsVisibility();
-        setActivePanel('user');
+        setActivePanel(sessionStorage.getItem(REDIRECT_STORAGE_KEY) ? 'admin' : 'user');
 
         adminForm.addEventListener('submit', async function(e) {
             e.preventDefault();
@@ -299,7 +301,9 @@
                 const result = await login(username, password);
 
                 if (result.success && result.data.userType === 'admin') {
-                    window.location.href = `admin-dashboard.html?id=${result.data.cafeteriaId}`;
+                    const redirect = sessionStorage.getItem(REDIRECT_STORAGE_KEY);
+                    sessionStorage.removeItem(REDIRECT_STORAGE_KEY);
+                    window.location.href = redirect || `admin-dashboard.html?id=${result.data.cafeteriaId}`;
                 } else if (result.success) {
                     await apiCall('/auth/logout', 'POST').catch(() => {});
                     showAdminError('This account is not an admin');

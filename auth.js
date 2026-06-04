@@ -1,5 +1,4 @@
-// ─── API Configuration ────────────────────────────────────────────────────────
-const API_BASE = window.location.origin.includes('127.0.0.1:5500')
+const API_BASE = window.location.origin.includes(':5500')
     ? 'http://127.0.0.1:5001'
     : window.location.origin;
 

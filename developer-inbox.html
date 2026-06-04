@@ -105,24 +105,15 @@
 
     <script src="auth.js"></script>
     <script>
-        const API_URL = window.location.origin.includes('127.0.0.1:5500')
-            ? 'http://127.0.0.1:5001'
-            : window.location.origin;
-
-        if (getUserType() !== 'admin') {
-            window.location.href = 'index.html';
-        }
-
         const backLink = document.getElementById('adminBackLink');
         const cafeteriaId = sessionStorage.getItem('cafeteriaId');
-        backLink.href = cafeteriaId ? `admin-dashboard.html?id=${cafeteriaId}` : 'admin-dashboard.html';
+        backLink.href = cafeteriaId ? `admin-dashboard.html?id=${cafeteriaId}` : 'index.html';
 
         async function fetchEmails() {
             const listEl = document.getElementById('email-list');
             try {
-                // Fetch directly from the developer endpoint
-                const response = await fetch(`${API_URL}/complaints/dev`);
-                const emails = await response.json();
+                const { ok, data: emails } = await apiCall('/complaints/dev');
+                if (!ok) throw new Error();
                 
                 document.getElementById('inbox-count').innerText = emails.length;
                 
