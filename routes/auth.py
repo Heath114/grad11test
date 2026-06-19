@@ -1,3 +1,4 @@
+# this file handles everything related to accounts — registering, logging in, logging out, and checking who's logged in
 from flask import Blueprint, request, jsonify, session
 from werkzeug.security import generate_password_hash, check_password_hash
 from database import get_db
@@ -7,7 +8,8 @@ auth_bp = Blueprint('auth', __name__)
 
 
 def validate_password(password):
-    # 8–20 chars, must include upper, lower, digit, and special character
+    # makes sure a password is strong enough before we save it
+    # rules: 8-20 characters, must have uppercase, lowercase, a number, and a special character
     if not password or len(password) < 8:
         return False, "Password must be at least 8 characters"
     if len(password) > 20:
@@ -25,25 +27,32 @@ def validate_password(password):
 
 @auth_bp.route('/register', methods=['POST'])
 def register():
-    # register a new user account
+    # called when a new student or faculty member fills in the signup form
+    # phone number is used as their username — so it must be unique across all accounts
     data      = request.get_json()
     name      = (data.get('name') or '').strip()
     last_name = (data.get('lastName') or '').strip()
     phone     = (data.get('phone') or '').strip()
     password  = (data.get('password') or '').strip()
 
+    # make sure all fields are filled in
     if not all([name, last_name, phone, password]):
         return jsonify({'success': False, 'message': 'All fields are required'}), 400
+
+    # phone must be exactly 10 digits — no spaces or dashes
     if not re.match(r'^\d{10}$', phone):
         return jsonify({'success': False, 'message': 'Phone number must be exactly 10 digits'}), 400
+
     valid, msg = validate_password(password)
     if not valid:
         return jsonify({'success': False, 'message': msg}), 400
 
     db = get_db()
-    # phone is the unique identifier — reject duplicates
+    # check if this phone number is already registered
     if db.execute('SELECT id FROM users WHERE phone = ?', (phone,)).fetchone():
         return jsonify({'success': False, 'message': 'Phone number already registered'}), 409
+
+    # we never store the plain-text password — werkzeug hashes it before saving
     db.execute(
         'INSERT INTO users (name, last_name, phone, password) VALUES (?, ?, ?, ?)',
         (name, last_name, phone, generate_password_hash(password))
@@ -54,7 +63,7 @@ def register():
 
 @auth_bp.route('/register-admin', methods=['POST'])
 def register_admin():
-    # register a new admin tied to a specific cafeteria
+    # creates a new cafeteria staff account — each admin must be tied to one specific cafeteria
     data         = request.get_json()
     username     = (data.get('username') or '').strip()
     password     = (data.get('password') or '').strip()
@@ -62,6 +71,7 @@ def register_admin():
 
     if not all([username, password, cafeteria_id]):
         return jsonify({'success': False, 'message': 'All fields are required'}), 400
+
     valid, msg = validate_password(password)
     if not valid:
         return jsonify({'success': False, 'message': msg}), 400
@@ -69,9 +79,11 @@ def register_admin():
     db = get_db()
     if db.execute('SELECT id FROM admins WHERE username = ?', (username,)).fetchone():
         return jsonify({'success': False, 'message': 'Admin username already registered'}), 409
-    # verify the cafeteria id exists before creating the admin
+
+    # make sure the cafeteria id they typed actually exists before creating the account
     if not db.execute('SELECT id FROM cafeterias WHERE id = ?', (cafeteria_id,)).fetchone():
         return jsonify({'success': False, 'message': 'Cafeteria id not found'}), 404
+
     db.execute(
         'INSERT INTO admins (username, password, cafeteria_id) VALUES (?, ?, ?)',
         (username, generate_password_hash(password), cafeteria_id)
@@ -82,7 +94,8 @@ def register_admin():
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
-    # single login endpoint — checks admin credentials first, then user
+    # one endpoint handles both students and admins — we try admin credentials first, then user
+    # this way a single login form works for everyone without needing separate pages
     data     = request.get_json()
     username = (data.get('username') or '').strip()
     password = (data.get('password') or '').strip()
@@ -92,9 +105,10 @@ def login():
 
     db = get_db()
 
-    # try admin login
+    # first: check if it's an admin logging in (they use a username)
     admin = db.execute('SELECT * FROM admins WHERE username = ?', (username,)).fetchone()
     if admin and check_password_hash(admin['password'], password):
+        # store the admin's cafeteria_id in the session — this is how the dashboard knows which orders to show
         session.update({
             'user_id': None, 'admin_id': admin['id'],
             'username': admin['username'], 'cafeteria_id': admin['cafeteria_id'],
@@ -109,7 +123,7 @@ def login():
             'username':      admin['username']
         })
 
-    # try user login
+    # second: check if it's a regular user logging in (they use their phone number)
     user = db.execute('SELECT * FROM users WHERE phone = ?', (username,)).fetchone()
     if user and check_password_hash(user['password'], password):
         session.update({
@@ -125,19 +139,21 @@ def login():
             'phone':    user['phone']
         })
 
+    # if neither matched, credentials are wrong
     return jsonify({'success': False, 'message': 'Invalid credentials'}), 401
 
 
 @auth_bp.route('/logout', methods=['POST'])
 def logout():
-    # clear session on logout
+    # clearing the session is all it takes — after this the backend treats them as a stranger
     session.clear()
     return jsonify({'success': True, 'message': 'Logged out'})
 
 
 @auth_bp.route('/me', methods=['GET'])
 def me():
-    # return current session info — used by frontend to verify login state
+    # the frontend calls this on every page load to check if the user is still logged in
+    # it returns who they are and what type they are (user or admin) so the page knows what to show
     if 'user_type' not in session:
         return jsonify({'authenticated': False}), 401
 
@@ -149,7 +165,7 @@ def me():
         'cafeteriaId':   session.get('cafeteria_id')
     }
 
-    # attach name and phone for user accounts
+    # for regular users, we also fetch their name and phone to display on the dashboard
     if session.get('user_type') == 'user' and session.get('user_id'):
         user = get_db().execute(
             'SELECT name, last_name, phone FROM users WHERE id = ?', (session['user_id'],)

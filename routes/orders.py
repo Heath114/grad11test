@@ -1,19 +1,24 @@
+# this file handles everything to do with orders — placing them, viewing them, updating their status, and clearing them
 from flask import Blueprint, request, jsonify, session
 from database import get_db
 
 orders_bp = Blueprint('orders', __name__)
 
-# all valid order statuses — flow: pending → preparing → ready → (out_for_delivery) → completed
+# these are the only statuses an order can have — the flow goes left to right
+# pending → preparing → ready → out_for_delivery (only for delivery orders) → completed
+# nothing moves automatically — the cafeteria staff clicks a button to advance each order
 VALID_STATUSES = {'pending', 'preparing', 'ready', 'out_for_delivery', 'completed'}
 
 
 def parse_price(value):
-    # strip "JOD" label and convert to float
+    # prices arrive from the frontend as strings like "1.5 JOD"
+    # this strips the "JOD" part and converts it to a plain number so we can store it in the db
     return float(str(value).replace('JOD', '').strip())
 
 
 def format_order(order, db):
-    # build the full order response including items, add-ons, and total
+    # takes a raw order row from the database and builds the full response the frontend expects
+    # fetches all the items in the order, their add-ons, and calculates the total in one pass
     items      = db.execute('SELECT * FROM order_items WHERE order_id = ?', (order['id'],)).fetchall()
     items_list = []
     total      = 0
@@ -21,6 +26,7 @@ def format_order(order, db):
         addons = db.execute(
             'SELECT addon_name, addon_price FROM order_item_addons WHERE order_item_id = ?', (item['id'],)
         ).fetchall()
+        # add this item's price plus any add-on prices to the running total
         total += item['price'] + sum(a['addon_price'] for a in addons)
         items_list.append({
             'id':       item['id'],
@@ -44,7 +50,8 @@ def format_order(order, db):
 
 @orders_bp.route('/', methods=['POST'])
 def place_order():
-    # place a new order — logged-in users only
+    # called when the user taps "confirm order" on the checkout page
+    # only logged-in users can place orders — admins cannot
     if session.get('user_type') != 'user':
         return jsonify({'success': False, 'message': 'Login required'}), 401
 
@@ -57,16 +64,19 @@ def place_order():
 
     if not cafeteria_id or not items:
         return jsonify({'success': False, 'message': 'Missing order data'}), 400
+
+    # delivery orders must include a location — pickup orders don't need one
     if order_type == 'Delivery' and not delivery_location:
         return jsonify({'success': False, 'message': 'Delivery location required'}), 400
 
-    db       = get_db()
-    # insert the order, then each item and its add-ons
+    db = get_db()
+    # insert the order shell first — this gives us an id to attach the items to
     order_id = db.execute(
         'INSERT INTO orders (user_id, cafeteria_id, order_type, delivery_location, payment_method) VALUES (?, ?, ?, ?, ?)',
         (session['user_id'], cafeteria_id, order_type, delivery_location, payment_method)
     ).lastrowid
 
+    # now loop through each item in the cart and save it along with any add-ons the user picked
     for item in items:
         item_id = db.execute(
             'INSERT INTO order_items (order_id, menu_item_id, name, price, category) VALUES (?, ?, ?, ?, ?)',
@@ -85,7 +95,8 @@ def place_order():
 
 @orders_bp.route('/user', methods=['GET'])
 def get_user_orders():
-    # return all orders for the logged-in user
+    # returns all orders for the currently logged-in user, newest first
+    # the user's dashboard polls this every few seconds to show live status updates
     if session.get('user_type') != 'user':
         return jsonify({'error': 'Login required'}), 401
     db     = get_db()
@@ -97,9 +108,11 @@ def get_user_orders():
 
 @orders_bp.route('/cafeteria/<cafeteria_id>', methods=['GET'])
 def get_cafeteria_orders(cafeteria_id):
-    # return all orders for a cafeteria — admin only
+    # returns all orders for a specific cafeteria — only the admin of that cafeteria can call this
+    # the admin dashboard polls this to stay up to date without needing a page refresh
     if session.get('user_type') != 'admin':
         return jsonify({'error': 'Admin access required'}), 403
+    # extra check: make sure this admin actually belongs to this cafeteria
     if session.get('cafeteria_id') != cafeteria_id:
         return jsonify({'error': 'Access denied'}), 403
     db     = get_db()
@@ -111,7 +124,7 @@ def get_cafeteria_orders(cafeteria_id):
     result = []
     for o in orders:
         formatted              = format_order(o, db)
-        # attach customer info for the admin dashboard
+        # the admin dashboard shows the customer's name and phone next to each order
         formatted['userName']  = f"{o['name']} {o['last_name']}" if o['name'] else 'Unknown'
         formatted['userPhone'] = o['phone'] or ''
         result.append(formatted)
@@ -120,7 +133,8 @@ def get_cafeteria_orders(cafeteria_id):
 
 @orders_bp.route('/<int:order_id>/status', methods=['POST'])
 def update_order_status(order_id):
-    # admin manually advances the order status
+    # this is the main action on the admin dashboard — staff clicks a button to move an order forward
+    # every status change is a deliberate manual action — nothing advances automatically
     if session.get('user_type') != 'admin':
         return jsonify({'error': 'Admin access required'}), 403
     next_status = (request.get_json() or {}).get('status')
@@ -130,6 +144,7 @@ def update_order_status(order_id):
     order = db.execute('SELECT * FROM orders WHERE id = ?', (order_id,)).fetchone()
     if not order:
         return jsonify({'error': 'Order not found'}), 404
+    # admins can only update orders from their own cafeteria
     if session.get('cafeteria_id') != order['cafeteria_id']:
         return jsonify({'error': 'Access denied'}), 403
     db.execute('UPDATE orders SET status = ? WHERE id = ?', (next_status, order_id))
@@ -139,7 +154,8 @@ def update_order_status(order_id):
 
 @orders_bp.route('/<int:order_id>/complete', methods=['POST'])
 def complete_order(order_id):
-    # user marks their own order as collected
+    # called when the user taps "i collected it" or "i received it" on their order tracker
+    # this is the user's confirmation that the order is done on their end
     if session.get('user_type') != 'user':
         return jsonify({'error': 'Login required'}), 401
     db = get_db()
@@ -152,7 +168,7 @@ def complete_order(order_id):
 
 @orders_bp.route('/cafeteria/<cafeteria_id>/clear', methods=['DELETE'])
 def clear_cafeteria_orders(cafeteria_id):
-    # delete all orders for a cafeteria — admin only
+    # wipes all orders for a cafeteria — used by staff to reset the board at the end of a shift
     if session.get('user_type') != 'admin':
         return jsonify({'error': 'Admin access required'}), 403
     if session.get('cafeteria_id') != cafeteria_id:
@@ -162,7 +178,8 @@ def clear_cafeteria_orders(cafeteria_id):
         'SELECT id FROM orders WHERE cafeteria_id = ?', (cafeteria_id,)
     ).fetchall()]
     if order_ids:
-        # manually cascade: delete add-ons → items → orders
+        # sqlite doesn't cascade deletes automatically, so we delete related rows manually
+        # the order matters: add-ons first, then items, then the orders themselves
         ph       = ','.join('?' * len(order_ids))
         item_ids = [r['id'] for r in db.execute(
             f'SELECT id FROM order_items WHERE order_id IN ({ph})', order_ids

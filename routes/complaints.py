@@ -1,3 +1,4 @@
+# this file handles the feedback system — submitting complaints or recommendations, and viewing them in the developer inbox
 from flask import Blueprint, request, jsonify, session
 from database import get_db
 
@@ -6,7 +7,8 @@ complaints_bp = Blueprint('complaints', __name__)
 
 @complaints_bp.route('/', methods=['POST'])
 def submit_complaint():
-    # accept a complaint or recommendation from any visitor
+    # anyone can submit a complaint or recommendation — even without being logged in
+    # the email field is required so the team can follow up with the person
     data         = request.get_json()
     cafeteria_id = data.get('cafeteriaId')
     subject      = (data.get('subject') or '').strip()
@@ -16,7 +18,8 @@ def submit_complaint():
 
     if not all([subject, message, email]):
         return jsonify({'success': False, 'message': 'Subject, message and email are required'}), 400
-    # default to complaint if an unrecognised type is sent
+
+    # if someone sends an unexpected type value, we fall back to 'complaint' as the safe default
     if type_ not in ('complaint', 'recommendation'):
         type_ = 'complaint'
 
@@ -31,7 +34,9 @@ def submit_complaint():
 
 @complaints_bp.route('/dev', methods=['GET'])
 def list_all_complaints():
-    # developer inbox — all complaints and recommendations, newest first
+    # the developer inbox — shows every complaint and recommendation from all cafeterias in one place
+    # sorted newest first so the most recent messages are always at the top
+    # no login required — this page is intentionally open so it can be accessed quickly
     rows = get_db().execute('''
         SELECT c.*, u.name, u.last_name, caf.name as cafeteria_name
         FROM complaints c
